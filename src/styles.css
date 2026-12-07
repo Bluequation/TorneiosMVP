@@ -2136,6 +2136,32 @@ select:focus-visible,
   background: #ececf0 !important;
 }
 
+.match .match-result-buttons,
+.match .match-player-columns {
+  grid-template-columns: minmax(0, 1fr) 5.25rem minmax(0, 1fr);
+  gap: 8px;
+}
+
+.match-player-columns > span { justify-self: center; }
+.match-player-columns > strong,
+.match-result-buttons button span { overflow-wrap: anywhere; }
+.match-result-a { grid-column: 1; }
+.match-result-draw { grid-column: 2; }
+.match-result-b { grid-column: 3; }
+
+.app .match-result-buttons button {
+  min-width: 0;
+  padding-inline: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.match-result-buttons button svg { flex-shrink: 0; }
+.app .match-result-buttons .winner-button { color: #167a35 !important; background: #dbf4e2 !important; opacity: 1; }
+.app .match-result-buttons .draw-button { color: #805000 !important; background: #fff0d7 !important; opacity: 1; }
+
 .app .winner-name {
   color: #167a35;
 }
@@ -3814,6 +3840,26 @@ select:focus-visible,
 
 .attendance-player input { width: 18px; height: 18px; margin: 0; }
 .attendance-player span { overflow-wrap: anywhere; }
+.round-attendance .attendance-present { --attendance-color: #34664c; }
+.round-attendance .attendance-absent { --attendance-color: #944b50; }
+.attendance-count span, .attendance-player small { color: var(--attendance-color); }
+.attendance-player input { accent-color: var(--attendance-color); }
+.attendance-roster .attendance-player.attendance-present { background: #eff7f2; border-color: #dcebe1; }
+.attendance-roster .attendance-player.attendance-absent { background: #fbf0f0; border-color: #f1dcde; }
+.attendance-player small { max-width: 8rem; text-align: end; }
 .attendance-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.match .table-lock { margin: 0 0 8px; }
-.match .table-lock[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.match-top .table-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.app .match .table-lock {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+}
+.app .match .table-lock[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: currentColor;
+}

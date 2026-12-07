@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import TournamentRules from "./TournamentRules.jsx";
 import RoundAttendance from "./RoundAttendance.jsx";
+import MatchResultButtons from "./MatchResultButtons.jsx";
+import TablePinButton from "./TablePinButton.jsx";
 import { applyRoundAttendance, presentPlayers, toggleTableLock } from "./roundAttendance.js";
 import {
   Trophy,
@@ -1560,25 +1562,25 @@ function ChessTournament({ onBack }) {
                           className={`match ${match.status === "done" ? "done" : ""} ${winnerId === match.playerA ? "winner-a" : ""} ${winnerId === match.playerB ? "winner-b" : ""}`}
                         >
                           <div className="match-top">
-                            <span>
-                              {match.isTieBreak
-                                ? "Desempate"
-                                : match.stage === "knockout"
-                                ? `Eliminatória • Mesa ${match.table}`
-                                : `Mesa ${match.table}`}
-                            </span>
+                            <div className="table-heading">
+                              <span>
+                                {match.isTieBreak
+                                  ? "Desempate"
+                                  : match.stage === "knockout"
+                                  ? `Eliminatória • Mesa ${match.table}`
+                                  : `Mesa ${match.table}`}
+                              </span>
+                              {!match.isBye && match.status === "pending" && (
+                                <TablePinButton locked={!!match.tableLocked}
+                                  onToggle={() => updateState((previous) => toggleTableLock(previous, match.id))} />
+                              )}
+                            </div>
 
                             <small>
                               {match.turnName} {match.time && `• ${match.time}`} • Bloco {match.block}
                             </small>
                           </div>
 
-                          {!match.isBye && match.status === "pending" && (
-                            <button type="button" className="ghost table-lock" aria-pressed={!!match.tableLocked}
-                              onClick={() => updateState((previous) => toggleTableLock(previous, match.id))}>
-                              {match.tableLocked ? "Desfixar mesa" : "Fixar mesa"}
-                            </button>
-                          )}
                           {match.isBye ? (
                             <div className="bye">
                               <strong><PlayerName id={match.playerA} players={state.players} /></strong>{" "}
@@ -1586,7 +1588,7 @@ function ChessTournament({ onBack }) {
                             </div>
                           ) : (
                             <>
-                              <div className="versus">
+                              <div className="versus match-player-columns">
                                 <strong className={winnerId === match.playerA ? "winner-name" : ""}>
                                   <PlayerName id={match.playerA} players={state.players} />
                                 </strong>
@@ -1598,36 +1600,7 @@ function ChessTournament({ onBack }) {
                                 </strong>
                               </div>
 
-                              <div className="result-buttons">
-                                <button
-                                  data-sound-handled="true"
-                                  className={match.status === "done" && winnerId === match.playerA ? "winner-button" : match.status === "done" ? "loser-button" : ""}
-                                  onClick={() => setResult(match.id, "A")}
-                                  disabled={match.status === "done"}
-                                >
-                                  Vitória <PlayerName id={match.playerA} players={state.players} />
-                                </button>
-
-                                {state.allowDraw && !match.isTieBreak && match.stage !== "knockout" && (
-                                  <button
-                                    data-sound-handled="true"
-                                    className={match.status === "done" && match.result === "draw" ? "draw-button" : match.status === "done" ? "loser-button" : ""}
-                                    onClick={() => setResult(match.id, "draw")}
-                                    disabled={match.status === "done"}
-                                  >
-                                    Empate
-                                  </button>
-                                )}
-
-                                <button
-                                  data-sound-handled="true"
-                                  className={match.status === "done" && winnerId === match.playerB ? "winner-button" : match.status === "done" ? "loser-button" : ""}
-                                  onClick={() => setResult(match.id, "B")}
-                                  disabled={match.status === "done"}
-                                >
-                                  Vitória <PlayerName id={match.playerB} players={state.players} />
-                                </button>
-                              </div>
+                              <MatchResultButtons match={match} players={state.players} allowDraw={state.allowDraw} onResult={setResult} />
 
                               {match.status === "done" && (
                                 <p className="result">
