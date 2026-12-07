@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { playTabSound, playWinSound, playMenuSound } from "./sounds.js";
+import { playTabSound, playWinSound, playMenuSound, playImportSuccessSound } from "./sounds.js";
 import CubeIcon from "./CubeIcon.jsx";
 import TournamentRules from "./TournamentRules.jsx";
+import StudentImportFeedback from "./StudentImportFeedback.jsx";
 import {
   Trophy,
   Users,
@@ -105,6 +106,7 @@ function CubeTournament({ onBack }) {
   const [state, setState] = useState(loadState);
   const [activeTab, setActiveTab] = useState("setup");
   const [namesText, setNamesText] = useState("");
+  const [importNotice, setImportNotice] = useState(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [timeInput, setTimeInput] = useState("");
   const [penalty, setPenalty] = useState("none");
@@ -186,6 +188,13 @@ function CubeTournament({ onBack }) {
       .map((name) => name.trim())
       .filter(Boolean);
 
+    if (names.length === 0) {
+      setImportNotice({ type: "error" });
+      return;
+    }
+    if (state.solves.length > 0 &&
+        !confirm("Uma nova lista vai substituir os alunos e apagar as tentativas registradas. Continuar?")) return;
+
     const players = names.map((name) => ({
       id: uid("player"),
       name
@@ -201,6 +210,9 @@ function CubeTournament({ onBack }) {
       setSelectedPlayerId(players[0].id);
     }
 
+    setNamesText("");
+    setImportNotice({ type: "success", count: players.length });
+    playImportSuccessSound();
     setActiveTab("attempts");
   }
 
@@ -277,6 +289,7 @@ function CubeTournament({ onBack }) {
     localStorage.removeItem(STORAGE_KEY);
     setState(defaultState);
     setNamesText("");
+    setImportNotice(null);
     setSelectedPlayerId("");
     setTimeInput("");
     setPenalty("none");
@@ -315,6 +328,7 @@ function CubeTournament({ onBack }) {
     reader.onload = () => {
       try {
         const importedState = JSON.parse(reader.result);
+        setImportNotice(null);
 
         setState({
           ...defaultState,
@@ -520,7 +534,10 @@ function CubeTournament({ onBack }) {
 
             <textarea
               value={namesText}
-              onChange={(event) => setNamesText(event.target.value)}
+              onChange={(event) => {
+                setNamesText(event.target.value);
+                setImportNotice(null);
+              }}
               placeholder={"Ana Clara\nBruno Silva\nCarlos Eduardo\nDavi\nEduarda"}
               spellCheck="false"
               autoCorrect="off"
@@ -528,9 +545,10 @@ function CubeTournament({ onBack }) {
             />
 
             <div className="import-area">
-              <button className="primary full" onClick={importPlayers}>
+              <button type="button" className="primary full" data-sound-handled="true" onClick={importPlayers}>
                 Importar alunos
               </button>
+              <StudentImportFeedback notice={importNotice} />
 
               <p className="hint import-hint">
                 Total previsto de tentativas:{" "}
@@ -544,6 +562,7 @@ function CubeTournament({ onBack }) {
 
       {activeTab === "attempts" && (
         <main className="grid two">
+          {importNotice?.type === "success" && <StudentImportFeedback notice={importNotice} />}
           <section className="panel">
             <h2>
               <Timer size={24} />
