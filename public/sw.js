@@ -1,4 +1,4 @@
-const CACHE_NAME = "torneiosmvp-v8-confirmacao-importacao";
+const CACHE_NAME = "torneiosmvp-v9-confirmacao-no-botao";
 
 function appUrl(path = "./") {
   return new URL(path, self.registration.scope).href;

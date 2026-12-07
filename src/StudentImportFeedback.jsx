@@ -1,19 +1,20 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
 
-export default function StudentImportFeedback({ notice }) {
+export default function StudentImportButton({ notice, onImport }) {
   const success = notice?.type === "success";
-  const Icon = success ? CircleCheck : CircleAlert;
+  const error = notice?.type === "error";
 
   return (
-    <div className="student-import-feedback" role="status" aria-live="polite" aria-atomic="true">
-      {notice && (
-        <p className={success ? "import-success" : "import-error"}>
-          <Icon size={17} aria-hidden="true" />
-          {success
-            ? notice.count === 1 ? "1 aluno importado com sucesso." : `${notice.count} alunos importados com sucesso.`
-            : "Digite pelo menos um nome, um aluno por linha."}
-        </p>
-      )}
-    </div>
+    <button type="button" className="primary full student-import-button"
+      data-sound-handled="true" data-import-state={notice?.type}
+      aria-disabled={success || undefined} onClick={success ? undefined : onImport}>
+      {success && <CircleCheck size={18} aria-hidden="true" />}
+      {error && <CircleAlert size={18} aria-hidden="true" />}
+      <span aria-live="polite" aria-atomic="true">
+        {success
+          ? notice.count === 1 ? "1 aluno importado" : `${notice.count} alunos importados`
+          : error ? "Digite os nomes para importar" : "Importar alunos"}
+      </span>
+    </button>
   );
 }
