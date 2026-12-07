@@ -19,8 +19,7 @@ export default function MatchResultButtons({ match, players, allowDraw, onResult
         disabled={done}
         onClick={() => onResult(match.id, side)}
       >
-        <Trophy size={18} aria-hidden="true" />
-        <span>{name}</span>
+        <Trophy size={20} aria-hidden="true" />
       </button>
     );
   }
