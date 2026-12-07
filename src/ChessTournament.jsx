@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import TournamentRules from "./TournamentRules.jsx";
+import StudentImportFeedback from "./StudentImportFeedback.jsx";
+import { playImportSuccessSound } from "./sounds.js";
 import RoundAttendance from "./RoundAttendance.jsx";
 import MatchResultButtons from "./MatchResultButtons.jsx";
 import TablePinButton from "./TablePinButton.jsx";
@@ -692,6 +694,7 @@ function getMatchWinnerId(match) {
 function ChessTournament({ onBack }) {
   const [state, setState] = useState(loadState);
   const [namesText, setNamesText] = useState("");
+  const [importNotice, setImportNotice] = useState(null);
   const [activeTab, setActiveTab] = useState("setup");
   const [selectedBlockIndex, setSelectedBlockIndex] = useState(0);
   const [activeBlock, setActiveBlock] = useState(1);
@@ -793,6 +796,13 @@ function ChessTournament({ onBack }) {
   function importPlayers() {
     const names = namesText.split("\n").map((name) => name.trim()).filter(Boolean);
 
+    if (names.length === 0) {
+      setImportNotice({ type: "error" });
+      return;
+    }
+    if (state.matches.length > 0 &&
+        !confirm("Uma nova lista vai substituir os alunos e apagar as partidas sorteadas e os resultados. Continuar?")) return;
+
     const players = names.map((name) => ({
       id: uid("player"),
       name,
@@ -821,6 +831,9 @@ function ChessTournament({ onBack }) {
       };
     });
 
+    setNamesText("");
+    setImportNotice({ type: "success", count: players.length });
+    playImportSuccessSound();
     setActiveTab("setup");
   }
 
@@ -968,6 +981,7 @@ function ChessTournament({ onBack }) {
     localStorage.removeItem(STORAGE_KEY);
     setState(defaultState);
     setNamesText("");
+    setImportNotice(null);
     setActiveTab("setup");
     setActiveBlock(1);
   }
@@ -1001,6 +1015,7 @@ function ChessTournament({ onBack }) {
     reader.onload = () => {
       try {
         const importedState = JSON.parse(reader.result);
+        setImportNotice(null);
         setState(normalizeState(importedState));
         setActiveTab("setup");
         setActiveBlock(1);
@@ -1335,7 +1350,10 @@ function ChessTournament({ onBack }) {
 
             <textarea
               value={namesText}
-              onChange={(event) => setNamesText(event.target.value)}
+              onChange={(event) => {
+                setNamesText(event.target.value);
+                setImportNotice(null);
+              }}
               placeholder={"Ana Clara\nBruno Silva\nCarlos Eduardo\nDavi\nEduarda"}
               spellCheck="false"
               autoCorrect="off"
@@ -1343,7 +1361,10 @@ function ChessTournament({ onBack }) {
             />
 
             <div className="import-area">
-              <button className="primary full" onClick={importPlayers}>Importar alunos</button>
+              <button type="button" className="primary full" data-sound-handled="true" onClick={importPlayers}>
+                Importar alunos
+              </button>
+              <StudentImportFeedback notice={importNotice} />
               <p className="hint import-hint">
                 Rodadas sugeridas, se for por pontos: {suggestedRounds(namesText.split("\n").filter(Boolean).length || state.players.length)}
               </p>
