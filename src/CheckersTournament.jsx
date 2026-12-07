@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import CheckersIcon from "./CheckersIcon.jsx";
 import TournamentRules from "./TournamentRules.jsx";
 import RoundAttendance from "./RoundAttendance.jsx";
+import MatchResultButtons from "./MatchResultButtons.jsx";
 import { applyRoundAttendance, presentPlayers, toggleTableLock } from "./roundAttendance.js";
 import {
   Trophy,
@@ -1100,7 +1101,7 @@ function CheckersTournament({ onBack }) {
                     </div>
                   ) : (
                     <>
-                      <div className="versus">
+                      <div className="versus match-player-columns">
                         <strong>
                           <PlayerName
                             id={match.playerA}
@@ -1118,38 +1119,7 @@ function CheckersTournament({ onBack }) {
                         </strong>
                       </div>
 
-                      <div className="result-buttons">
-                        <button
-                          onClick={() => setResult(match.id, "A")}
-                          disabled={match.status === "done"}
-                        >
-                          Vitória{" "}
-                          <PlayerName
-                            id={match.playerA}
-                            players={state.players}
-                          />
-                        </button>
-
-                        {state.allowDraw && !match.isTieBreak && match.stage !== "knockout" && (
-                          <button
-                            onClick={() => setResult(match.id, "draw")}
-                            disabled={match.status === "done"}
-                          >
-                            Empate
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => setResult(match.id, "B")}
-                          disabled={match.status === "done"}
-                        >
-                          Vitória{" "}
-                          <PlayerName
-                            id={match.playerB}
-                            players={state.players}
-                          />
-                        </button>
-                      </div>
+                      <MatchResultButtons match={match} players={state.players} allowDraw={state.allowDraw} onResult={setResult} />
 
                       {match.status === "done" && (
                         <p className="result">
