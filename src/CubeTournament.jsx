@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { playTabSound, playWinSound, playMenuSound, playImportSuccessSound } from "./sounds.js";
 import CubeIcon from "./CubeIcon.jsx";
 import TournamentRules from "./TournamentRules.jsx";
-import StudentImportFeedback from "./StudentImportFeedback.jsx";
+import StudentImportButton from "./StudentImportFeedback.jsx";
 import {
   Trophy,
   Users,
@@ -213,7 +213,6 @@ function CubeTournament({ onBack }) {
     setNamesText("");
     setImportNotice({ type: "success", count: players.length });
     playImportSuccessSound();
-    setActiveTab("attempts");
   }
 
   function registerSolve(statusType = "valid") {
@@ -545,10 +544,7 @@ function CubeTournament({ onBack }) {
             />
 
             <div className="import-area">
-              <button type="button" className="primary full" data-sound-handled="true" onClick={importPlayers}>
-                Importar alunos
-              </button>
-              <StudentImportFeedback notice={importNotice} />
+              <StudentImportButton notice={importNotice} onImport={importPlayers} />
 
               <p className="hint import-hint">
                 Total previsto de tentativas:{" "}
@@ -562,7 +558,6 @@ function CubeTournament({ onBack }) {
 
       {activeTab === "attempts" && (
         <main className="grid two">
-          {importNotice?.type === "success" && <StudentImportFeedback notice={importNotice} />}
           <section className="panel">
             <h2>
               <Timer size={24} />

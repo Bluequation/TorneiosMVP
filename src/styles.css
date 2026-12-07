@@ -3848,20 +3848,20 @@ select:focus-visible,
 .attendance-roster .attendance-player.attendance-absent { background: #fbf0f0; border-color: #f1dcde; }
 .attendance-player small { max-width: 8rem; text-align: end; }
 .attendance-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.student-import-feedback:not(:empty) { margin: 10px 0; }
-.student-import-feedback p {
-  display: flex;
+.app .student-import-button {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-weight: 650;
 }
-.student-import-feedback svg { flex-shrink: 0; }
-.student-import-feedback .import-success { color: #34664c; background: #eff7f2; }
-.student-import-feedback .import-error { color: #944b50; background: #fbf0f0; }
-.grid.two > .student-import-feedback { grid-column: 1 / -1; margin: 0; }
+.student-import-button svg { flex-shrink: 0; }
+.app .student-import-button[data-import-state="success"] {
+  color: #34664c !important;
+  background: #eff7f2 !important;
+  border-color: #dcebe1 !important;
+  box-shadow: none;
+  cursor: default;
+}
 .match-top .table-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .app .match .table-lock {
   display: inline-grid;

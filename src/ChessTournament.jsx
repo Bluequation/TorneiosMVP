@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import TournamentRules from "./TournamentRules.jsx";
-import StudentImportFeedback from "./StudentImportFeedback.jsx";
+import StudentImportButton from "./StudentImportFeedback.jsx";
 import { playImportSuccessSound } from "./sounds.js";
 import RoundAttendance from "./RoundAttendance.jsx";
 import MatchResultButtons from "./MatchResultButtons.jsx";
@@ -1361,10 +1361,7 @@ function ChessTournament({ onBack }) {
             />
 
             <div className="import-area">
-              <button type="button" className="primary full" data-sound-handled="true" onClick={importPlayers}>
-                Importar alunos
-              </button>
-              <StudentImportFeedback notice={importNotice} />
+              <StudentImportButton notice={importNotice} onImport={importPlayers} />
               <p className="hint import-hint">
                 Rodadas sugeridas, se for por pontos: {suggestedRounds(namesText.split("\n").filter(Boolean).length || state.players.length)}
               </p>
