@@ -92,7 +92,8 @@ function normalizeTournamentState(value) {
     "O tempo limite é inválido."
   );
   requireValid(
-    rankingMode === "moves" || rankingMode === "time",
+    ["moves", "time", "averageTime", "singleTime"].includes(rankingMode) &&
+      (rankingMode !== "singleTime" || attemptsPerPlayer === 1),
     "O critério de ranking é inválido."
   );
   requireValid(Array.isArray(value.players), "A lista de alunos é inválida.");
@@ -380,7 +381,7 @@ function getBestAttempt(playerId, attempts, rankingMode) {
   if (validAttempts.length === 0) return null;
 
   return [...validAttempts].sort((a, b) => {
-    if (rankingMode === "time") {
+    if (rankingMode !== "moves") {
       if (a.time !== b.time) return a.time - b.time;
       const movesA = Number.isInteger(a.moves) ? a.moves : Infinity;
       const movesB = Number.isInteger(b.moves) ? b.moves : Infinity;
@@ -400,7 +401,15 @@ function getCompletedAttempts(playerId, attempts) {
   return getPlayerAttempts(playerId, attempts).length;
 }
 
+function getAverageAttemptTime(playerId, attempts) {
+  const valid = getValidAttempts(playerId, attempts);
+  return valid.length ? valid.reduce((sum, attempt) => sum + attempt.time, 0) / valid.length : null;
+}
+
 function getTournamentRanking(tournamentState) {
+  const averages = tournamentState.rankingMode === "averageTime"
+    ? new Map(tournamentState.players.map(({ id }) => [id, getAverageAttemptTime(id, tournamentState.attempts)]))
+    : null;
   return [...tournamentState.players].sort((a, b) => {
     const bestA = getBestAttempt(
       a.id,
@@ -417,7 +426,12 @@ function getTournamentRanking(tournamentState) {
     if (bestA && !bestB) return -1;
     if (!bestA && !bestB) return a.name.localeCompare(b.name);
 
-    if (tournamentState.rankingMode === "time") {
+    if (averages) {
+      const averageDifference = averages.get(a.id) - averages.get(b.id);
+      if (averageDifference) return averageDifference;
+    }
+
+    if (tournamentState.rankingMode !== "moves") {
       if (bestA.time !== bestB.time) return bestA.time - bestB.time;
       const movesA = Number.isInteger(bestA.moves) ? bestA.moves : Infinity;
       const movesB = Number.isInteger(bestB.moves) ? bestB.moves : Infinity;
@@ -791,6 +805,17 @@ function HanoiTournament({ onBack }) {
 
     if (!state.eventDate) {
       alert("Informe a data do torneio.");
+      return;
+    }
+
+    const highestAttempt = Math.max(1, ...state.attempts.map((attempt) => attempt.attempt));
+    if (!Number.isInteger(state.disks) || state.disks < 3 || state.disks > 8) {
+      alert("Escolha de 3 a 8 discos.");
+      return;
+    }
+    if (!Number.isInteger(state.attemptsPerPlayer) ||
+        state.attemptsPerPlayer < highestAttempt || state.attemptsPerPlayer > 10) {
+      alert(`Escolha de ${highestAttempt} a 10 tentativas por aluno.`);
       return;
     }
 
@@ -1901,7 +1926,7 @@ function HanoiTournament({ onBack }) {
               min="1"
               max="10"
               value={state.attemptsPerPlayer}
-              disabled={!isConfigEditing}
+              disabled={!isConfigEditing || state.rankingMode === "singleTime"}
               onChange={(event) =>
                 updateState({ ...state, attemptsPerPlayer: Number(event.target.value) })
               }
@@ -1939,16 +1964,21 @@ function HanoiTournament({ onBack }) {
               Ultrapassar a referência não gera DNF e não impede a classificação.
             </p>
 
-            <label>Critério principal de ranking</label>
+            <label htmlFor="hanoi-ranking-mode">Formato de classificação</label>
             <select
+              id="hanoi-ranking-mode"
               value={state.rankingMode}
               disabled={!isConfigEditing}
-              onChange={(event) =>
-                updateState({ ...state, rankingMode: event.target.value })
-              }
+              onChange={(event) => {
+                const rankingMode = event.target.value;
+                updateState({ ...state, rankingMode,
+                  attemptsPerPlayer: rankingMode === "singleTime" ? 1 : state.attemptsPerPlayer });
+              }}
             >
-              <option value="moves">Menor número de movimentos</option>
-              <option value="time">Menor tempo</option>
+              <option value="singleTime" disabled={state.attempts.some((attempt) => attempt.attempt > 1)}>Tentativa única por tempo</option>
+              <option value="moves">Melhor tentativa por movimentos</option>
+              <option value="time">Melhor tentativa por tempo</option>
+              <option value="averageTime">Média dos tempos válidos</option>
             </select>
           </section>
 
@@ -2355,7 +2385,8 @@ function HanoiTournament({ onBack }) {
             Critério principal:{" "}
             {state.rankingMode === "moves"
               ? "menor número de movimentos"
-              : "menor tempo"}.
+              : state.rankingMode === "averageTime" ? "menor média dos tempos válidos"
+              : state.rankingMode === "singleTime" ? "menor tempo em tentativa única" : "menor tempo"}.
             {state.rankingMode === "moves" && (
               <>
                 {" "}Tentativas sem movimentos informados continuam salvas,
@@ -2384,7 +2415,9 @@ function HanoiTournament({ onBack }) {
                   <span>{index + 1}º</span>
                   <strong>{player.name}</strong>
                   <em>
-                    {best
+                    {state.rankingMode === "averageTime"
+                      ? `Média: ${formatTime(getAverageAttemptTime(player.id, state.attempts))}`
+                      : best
                       ? `${formatMoves(best.moves)} • ${formatTime(best.time)}`
                       : "-"}
                   </em>
@@ -2409,6 +2442,9 @@ function HanoiTournament({ onBack }) {
                   <small>
                     Tempo {best ? formatTime(best.time) : "-"}
                     {best?.timeLimitExceeded ? " • excedido" : ""}
+                    {state.rankingMode === "averageTime" && (
+                      <> · Média {formatTime(getAverageAttemptTime(player.id, state.attempts))}</>
+                    )}
                     <br />
                     Discos {best ? best.disks : state.disks} • Tentativas{" "}
                     {getCompletedAttempts(player.id, state.attempts)}/

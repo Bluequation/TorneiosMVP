@@ -26,7 +26,7 @@ const defaultState = {
   schoolName: "",
   cubeType: "3x3",
   attemptsPerPlayer: 5,
-  rankingMode: "best", // best ou average
+  rankingMode: "best",
 
   players: [],
   solves: []
@@ -483,6 +483,7 @@ function CubeTournament({ onBack }) {
               min="1"
               max="10"
               value={state.attemptsPerPlayer}
+              disabled={state.rankingMode === "single"}
               onChange={(event) =>
                 updateState({
                   ...state,
@@ -491,17 +492,21 @@ function CubeTournament({ onBack }) {
               }
             />
 
-            <label>Critério principal de ranking</label>
+            <label htmlFor="cube-ranking-mode">Formato de classificação</label>
             <select
+              id="cube-ranking-mode"
               value={state.rankingMode}
-              onChange={(event) =>
+              onChange={(event) => {
+                const rankingMode = event.target.value;
                 updateState({
                   ...state,
-                  rankingMode: event.target.value
-                })
-              }
+                  rankingMode,
+                  attemptsPerPlayer: rankingMode === "single" ? 1 : state.attemptsPerPlayer
+                });
+              }}
             >
-              <option value="best">Melhor tempo</option>
+              <option value="single" disabled={state.solves.some((solve) => solve.attempt > 1)}>Tentativa única</option>
+              <option value="best">Melhor tentativa por tempo</option>
               <option value="average">Média dos tempos válidos</option>
             </select>
           </section>
@@ -708,20 +713,22 @@ function CubeTournament({ onBack }) {
 
           <p className="hint">
             Critério principal:{" "}
-            {state.rankingMode === "best"
-              ? "menor melhor tempo"
-              : "menor média dos tempos válidos"}.
+            {state.rankingMode === "single" ? "menor tempo em tentativa única"
+              : state.rankingMode === "average" ? "menor média dos tempos válidos"
+              : "menor melhor tempo"}.
           </p>
 
           <div className="podium">
-            {ranking.slice(0, 3).map((player, index) => (
+            {ranking.filter((player) => getBestTime(player.id, state.solves) !== null).slice(0, 3).map((player, index) => (
               <div
                 key={player.id}
                 className={`podium-card pos-${index + 1}`}
               >
                 <span>{index + 1}º</span>
                 <strong>{player.name}</strong>
-                <em>{formatTime(getBestTime(player.id, state.solves))}</em>
+                <em>{state.rankingMode === "average" ? "Média: " : ""}{formatTime(
+                  state.rankingMode === "average" ? getAverageTime(player.id, state.solves) : getBestTime(player.id, state.solves)
+                )}</em>
               </div>
             ))}
           </div>
