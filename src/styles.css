@@ -3840,6 +3840,26 @@ select:focus-visible,
 
 .attendance-player input { width: 18px; height: 18px; margin: 0; }
 .attendance-player span { overflow-wrap: anywhere; }
+.round-attendance .attendance-present { --attendance-color: #34664c; }
+.round-attendance .attendance-absent { --attendance-color: #944b50; }
+.attendance-count span, .attendance-player small { color: var(--attendance-color); }
+.attendance-player input { accent-color: var(--attendance-color); }
+.attendance-roster .attendance-player.attendance-present { background: #eff7f2; border-color: #dcebe1; }
+.attendance-roster .attendance-player.attendance-absent { background: #fbf0f0; border-color: #f1dcde; }
+.attendance-player small { max-width: 8rem; text-align: end; }
 .attendance-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.match .table-lock { margin: 0 0 8px; }
-.match .table-lock[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.match-top .table-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.app .match .table-lock {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+}
+.app .match .table-lock[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: currentColor;
+}
