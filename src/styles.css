@@ -3783,3 +3783,37 @@ select:focus-visible,
     grid-template-columns: 1fr 1fr 42px 42px;
   }
 }
+.round-attendance {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+  border-radius: 16px;
+}
+
+.round-attendance h3 { margin: 0; }
+
+.attendance-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 8px;
+  max-height: 340px;
+  overflow: auto;
+  margin: 12px 0;
+}
+
+.attendance-roster .attendance-player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(100, 116, 139, 0.22);
+}
+
+.attendance-player input { width: 18px; height: 18px; margin: 0; }
+.attendance-player span { overflow-wrap: anywhere; }
+.attendance-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.match .table-lock { margin: 0 0 8px; }
+.match .table-lock[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }

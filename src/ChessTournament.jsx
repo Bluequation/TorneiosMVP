@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import TournamentRules from "./TournamentRules.jsx";
+import RoundAttendance from "./RoundAttendance.jsx";
+import { applyRoundAttendance, presentPlayers, toggleTableLock } from "./roundAttendance.js";
 import {
   Trophy,
   Shuffle,
@@ -259,10 +261,10 @@ function assignSlots(matches, turns, existingMatches = []) {
 
 function getActivePlayers(state) {
   if (state.tournamentMode === "points") {
-    return state.players;
+    return presentPlayers(state.players);
   }
 
-  return state.players.filter((player) => !player.eliminated);
+  return presentPlayers(state.players).filter((player) => !player.eliminated);
 }
 
 function isCurrentRoundDone(state) {
@@ -335,10 +337,7 @@ function getPhaseDetails(state) {
 function createRound(state) {
   const roundNumber = state.currentRound + 1;
 
-  let players =
-    state.tournamentMode === "mixed" && state.phase === "points"
-      ? state.players.filter((player) => !player.eliminated).map((player) => ({ ...player }))
-      : state.players.map((player) => ({ ...player }));
+  let players = getActivePlayers(state).map((player) => ({ ...player }));
 
   if (roundNumber === 1) {
     players = shuffle(players);
@@ -628,11 +627,6 @@ function groupMatchesByBlock(matches) {
     });
 }
 
-function getTotalBlocksForMatches(totalMatches, tables) {
-  if (!totalMatches || !tables) return 0;
-  return Math.ceil(totalMatches / Math.max(Number(tables || 1), 1));
-}
-
 function getRoundLabel(state, roundMatches) {
   if (roundMatches.length === 0) {
     if (state.tournamentMode === "points") return "Rodada atual";
@@ -653,7 +647,7 @@ function getRoundLabel(state, roundMatches) {
 function getRoundSummary(state, roundMatches, totalTables) {
   const regularMatches = roundMatches.filter((match) => !match.isBye);
   const byes = roundMatches.filter((match) => match.isBye || match.result === "bye");
-  const blocks = getTotalBlocksForMatches(regularMatches.length, totalTables);
+  const blocks = new Set(regularMatches.map((match) => match.block || 1)).size;
   const hasKnockout = roundMatches.some((match) => match.stage === "knockout");
   const stageLabel = hasKnockout ? "Eliminação" : "Pontos";
 
@@ -709,6 +703,7 @@ function ChessTournament({ onBack }) {
   }, [state.currentRound]);
 
   const roundMatches = state.matches.filter((match) => match.round === state.currentRound);
+  const hasAttendance = state.attendanceRound?.round === state.currentRound;
   const doneRound = roundMatches.length > 0 && roundMatches.every((match) => match.status === "done");
   const activePlayers = getActivePlayers(state);
   const schedule = getScheduleConfig(state.turns);
@@ -716,7 +711,7 @@ function ChessTournament({ onBack }) {
 
   const tournamentFinished =
     state.phase === "finished" ||
-    (state.tournamentMode === "knockout" && state.currentRound > 0 && activePlayers.length <= 1 && doneRound) ||
+    (state.tournamentMode === "knockout" && state.currentRound > 0 && activePlayers.length === 1 && doneRound) ||
     ((state.tournamentMode === "points" || (state.tournamentMode === "mixed" && state.phase === "points")) &&
       state.totalRounds > 0 &&
       state.currentRound >= state.totalRounds &&
@@ -725,7 +720,7 @@ function ChessTournament({ onBack }) {
   const phaseDetails = getPhaseDetails(state);
 
   const ranking = useMemo(() => {
-    return [...state.players].sort((a, b) => {
+    return presentPlayers(state.players).sort((a, b) => {
       if (state.tournamentMode !== "points") {
         if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
       }
@@ -744,13 +739,13 @@ function ChessTournament({ onBack }) {
   }, [state.players, state.tournamentMode]);
 
   const technicalTieGroups = useMemo(() => {
-    if (!tournamentFinished) return [];
-    return getTechnicalTieGroups(state.players);
-  }, [state.players, tournamentFinished]);
+    if (!tournamentFinished || state.tournamentMode === "knockout") return [];
+    return getTechnicalTieGroups(presentPlayers(state.players));
+  }, [state.players, tournamentFinished, state.tournamentMode]);
 
   const roundBlocks = useMemo(() => groupMatchesByBlock(roundMatches), [roundMatches]);
   const selectedBlock =
-  roundBlocks[selectedBlockIndex] || roundBlocks[0] || null;
+  roundBlocks[Math.min(selectedBlockIndex, roundBlocks.length - 1)] || null;
 
   useEffect(() => {
     if (roundBlocks.length > 0 && !roundBlocks.some((block) => block.block === activeBlock)) {
@@ -775,6 +770,15 @@ function ChessTournament({ onBack }) {
       if (typeof next === "function") return next(previous);
       return next;
     });
+  }
+
+  function applyAttendance(absentIds) {
+    updateState((previous) => applyRoundAttendance(previous, absentIds, {
+      makeId: () => uid("match"),
+      makeSlots: (count, history) => assignSlots(Array.from({ length: count }, () => ({})), previous.turns, history),
+      recalculate: recalculatePlayers
+    }));
+    setSelectedBlockIndex(0);
   }
 
   function handleAppClick(event) {
@@ -808,6 +812,7 @@ function ChessTournament({ onBack }) {
         ...previous,
         players,
         matches: [],
+        attendanceRound: null,
         currentRound: 0,
         phase: initialPhase,
         totalRounds: previous.tournamentMode === "points" ? suggestedRounds(players.length) : 0
@@ -821,7 +826,7 @@ function ChessTournament({ onBack }) {
     playMenuSound();
 
     updateState((previous) => {
-      if (previous.players.length < 2) return previous;
+      if (getActivePlayers(previous).length < 2) return previous;
       if (!isCurrentRoundDone(previous)) return previous;
 
       const safeTurns = previous.turns.length > 0 ? previous.turns : defaultState.turns;
@@ -906,7 +911,7 @@ function ChessTournament({ onBack }) {
 
     updateState((previous) => {
       const updatedMatches = previous.matches.map((match) => {
-        if (match.id !== matchId) return match;
+        if (match.id !== matchId || match.status !== "pending") return match;
         if (match.stage === "knockout" && type === "draw") {
           alert("Em fase eliminatória não pode haver empate. Escolha um vencedor.");
           return match;
@@ -1014,8 +1019,10 @@ function ChessTournament({ onBack }) {
       phase: mode === "points" ? "points" : "knockout",
       matches: [],
       currentRound: 0,
+      attendanceRound: null,
       players: state.players.map((player) => ({
         ...player,
+        absent: false,
         points: 0,
         wins: 0,
         draws: 0,
@@ -1155,7 +1162,7 @@ function ChessTournament({ onBack }) {
             className="primary"
             data-sound-handled="true"
             onClick={generateNextRound}
-            disabled={state.players.length < 2 || !isCurrentRoundDone(state) || tournamentFinished}
+            disabled={activePlayers.length < 2 || !isCurrentRoundDone(state) || tournamentFinished}
           >
             <Shuffle size={18} />
             {nextRoundButtonText}
@@ -1446,7 +1453,7 @@ function ChessTournament({ onBack }) {
               <p className="hint">{roundSummary.description}</p>
             </div>
 
-            {doneRound && !tournamentFinished && roundMatches.length > 0 && (
+            {doneRound && !tournamentFinished && activePlayers.length >= 2 && (
               <button className="primary" data-sound-handled="true" onClick={generateNextRound}>
                 {nextRoundButtonText}
               </button>
@@ -1455,8 +1462,11 @@ function ChessTournament({ onBack }) {
             {tournamentFinished && <div className="finished-badge">🏆 Torneio finalizado</div>}
           </div>
 
+          {(roundMatches.length > 0 || hasAttendance) && (
+            <RoundAttendance key={state.currentRound} state={state} onApply={applyAttendance} />
+          )}
           {roundMatches.length === 0 ? (
-            <div className="empty">Nenhuma rodada sorteada ainda.</div>
+            <div className="empty">{hasAttendance ? "Sem mesas nesta rodada. Atualize a chamada para incluir quem chegou." : "Nenhuma rodada sorteada ainda."}</div>
           ) : (
             <>
               <section className="stats" style={{ marginTop: 16 }}>
@@ -1563,6 +1573,12 @@ function ChessTournament({ onBack }) {
                             </small>
                           </div>
 
+                          {!match.isBye && match.status === "pending" && (
+                            <button type="button" className="ghost table-lock" aria-pressed={!!match.tableLocked}
+                              onClick={() => updateState((previous) => toggleTableLock(previous, match.id))}>
+                              {match.tableLocked ? "Desfixar mesa" : "Fixar mesa"}
+                            </button>
+                          )}
                           {match.isBye ? (
                             <div className="bye">
                               <strong><PlayerName id={match.playerA} players={state.players} /></strong>{" "}

@@ -1,4 +1,4 @@
-const CACHE_NAME = "torneiosmvp-v4-gerenciador-torneios";
+const CACHE_NAME = "torneiosmvp-v5-chamada-e-modalidades";
 
 function appUrl(path = "./") {
   return new URL(path, self.registration.scope).href;

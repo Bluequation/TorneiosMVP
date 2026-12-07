@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import CheckersIcon from "./CheckersIcon.jsx";
 import TournamentRules from "./TournamentRules.jsx";
+import RoundAttendance from "./RoundAttendance.jsx";
+import { applyRoundAttendance, presentPlayers, toggleTableLock } from "./roundAttendance.js";
 import {
   Trophy,
   Shuffle,
@@ -45,6 +47,7 @@ const defaultState = {
   schoolName: "",
   totalRounds: 0,
   currentRound: 0,
+  tournamentMode: "points",
 
   pointsWin: 1,
   pointsDraw: 0.5,
@@ -134,10 +137,12 @@ function assignSlots(matches, turns) {
 
 function createRound(state) {
   const roundNumber = state.currentRound + 1;
+  const knockout = state.tournamentMode === "knockout";
+  const stage = knockout ? "knockout" : "points";
 
-  let players = state.players.map((player) => ({ ...player }));
+  let players = getActivePlayers(state);
 
-  if (roundNumber === 1) {
+  if (roundNumber === 1 || knockout) {
     players = shuffle(players);
   } else {
     players = [...players].sort((a, b) => {
@@ -150,7 +155,7 @@ function createRound(state) {
   let byePlayer = null;
 
   if (players.length % 2 === 1) {
-    const eligible =
+    const eligible = knockout ? players.at(-1) :
       [...players].reverse().find((player) => !player.hadBye) ||
       players[players.length - 1];
 
@@ -160,7 +165,7 @@ function createRound(state) {
 
   const groups = [];
 
-  if (roundNumber === 1) {
+  if (roundNumber === 1 || knockout) {
     groups.push(shuffle(players));
   } else {
     const byPoints = new Map();
@@ -207,6 +212,7 @@ function createRound(state) {
     pairings.push({
       id: uid("match"),
       round: roundNumber,
+      stage,
       playerA: playerA.id,
       playerB: playerB.id,
       scoreA: null,
@@ -221,9 +227,10 @@ function createRound(state) {
     pairings.push({
       id: uid("match"),
       round: roundNumber,
+      stage,
       playerA: byePlayer.id,
       playerB: null,
-      scoreA: state.pointsBye,
+      scoreA: knockout ? 0 : state.pointsBye,
       scoreB: 0,
       result: "bye",
       status: "done",
@@ -232,6 +239,12 @@ function createRound(state) {
   }
 
   return assignSlots(pairings, state.turns);
+}
+
+function getActivePlayers(state) {
+  return presentPlayers(state.players).filter((player) =>
+    state.tournamentMode !== "knockout" || !player.eliminated
+  );
 }
 
 function recalculatePlayers(players, matches, config) {
@@ -243,6 +256,7 @@ function recalculatePlayers(players, matches, config) {
     losses: 0,
     tieBreakWins: 0,
     hadBye: false,
+    eliminated: false,
     opponents: []
   }));
 
@@ -255,6 +269,16 @@ function recalculatePlayers(players, matches, config) {
     const playerB = match.playerB ? map.get(match.playerB) : null;
 
     if (!playerA) return;
+
+    if (match.stage === "knockout") {
+      if (!playerB || match.isBye || !["A", "B"].includes(match.result)) return;
+      const winner = match.result === "A" ? playerA : playerB;
+      const loser = match.result === "A" ? playerB : playerA;
+      winner.wins += 1;
+      loser.losses += 1;
+      loser.eliminated = true;
+      return;
+    }
 
     if (match.isTieBreak) {
       if (!playerB) return;
@@ -357,7 +381,19 @@ function CheckersTournament({ onBack }) {
   }, [state]);
 
   const ranking = useMemo(() => {
-    return [...state.players].sort((a, b) => {
+    const eliminationRound = new Map();
+    for (const match of state.matches) {
+      if (match.stage !== "knockout" || match.status !== "done" || match.isBye) continue;
+      const loser = match.result === "A" ? match.playerB : match.playerA;
+      eliminationRound.set(loser, match.round);
+    }
+
+    return presentPlayers(state.players).sort((a, b) => {
+      if (state.tournamentMode === "knockout") {
+        if (!!a.eliminated !== !!b.eliminated) return a.eliminated ? 1 : -1;
+        const difference = (eliminationRound.get(b.id) || 0) - (eliminationRound.get(a.id) || 0);
+        if (difference) return difference;
+      }
       const strengthA = getOpponentStrength(a, state.players);
       const strengthB = getOpponentStrength(b, state.players);
 
@@ -373,11 +409,14 @@ function CheckersTournament({ onBack }) {
 
       return a.name.localeCompare(b.name);
     });
-  }, [state.players]);
+  }, [state.players, state.matches, state.tournamentMode]);
 
   const roundMatches = state.matches.filter(
     (match) => match.round === state.currentRound
   );
+  const knockout = state.tournamentMode === "knockout";
+  const activePlayers = getActivePlayers(state);
+  const hasAttendance = state.attendanceRound?.round === state.currentRound;
 
   const doneRound =
     roundMatches.length > 0 &&
@@ -388,18 +427,18 @@ function CheckersTournament({ onBack }) {
     0
   );
 
-  const tournamentFinished =
-    state.totalRounds > 0 &&
-    state.currentRound >= state.totalRounds &&
-    doneRound;
+  const tournamentFinished = doneRound && (knockout
+    ? activePlayers.length === 1
+    : state.totalRounds > 0 && state.currentRound >= state.totalRounds);
+  const canDrawRound = activePlayers.length >= 2 && (knockout || state.currentRound < state.totalRounds);
 
   const technicalTieGroups = useMemo(() => {
-    if (!tournamentFinished) {
+    if (!tournamentFinished || knockout) {
       return [];
     }
 
-    return getTechnicalTieGroups(state.players);
-  }, [state.players, tournamentFinished]);
+    return getTechnicalTieGroups(presentPlayers(state.players));
+  }, [state.players, tournamentFinished, knockout]);
 
   function updateState(next) {
     setState((previous) => {
@@ -409,6 +448,14 @@ function CheckersTournament({ onBack }) {
 
       return next;
     });
+  }
+
+  function applyAttendance(absentIds) {
+    updateState((previous) => applyRoundAttendance(previous, absentIds, {
+      makeId: () => uid("match"),
+      makeSlots: (count) => assignSlots(Array.from({ length: count }, () => ({})), previous.turns),
+      recalculate: recalculatePlayers
+    }));
   }
 
   function importPlayers() {
@@ -433,6 +480,7 @@ function CheckersTournament({ onBack }) {
       ...previous,
       players,
       matches: [],
+      attendanceRound: null,
       currentRound: 0,
       totalRounds: suggestedRounds(players.length)
     }));
@@ -442,7 +490,9 @@ function CheckersTournament({ onBack }) {
 
   function generateNextRound() {
     updateState((previous) => {
-      if (previous.currentRound >= previous.totalRounds) {
+      if (getActivePlayers(previous).length < 2 ||
+          (previous.tournamentMode !== "knockout" && previous.currentRound >= previous.totalRounds) ||
+          previous.matches.some((match) => match.round === previous.currentRound && match.status !== "done")) {
         return previous;
       }
 
@@ -478,15 +528,16 @@ function CheckersTournament({ onBack }) {
   function setResult(matchId, type) {
     updateState((previous) => {
       const updatedMatches = previous.matches.map((match) => {
-        if (match.id !== matchId) {
+        if (match.id !== matchId || match.status !== "pending" ||
+            (match.stage === "knockout" && type === "draw")) {
           return match;
         }
 
         if (type === "A") {
           return {
             ...match,
-            scoreA: previous.pointsWin,
-            scoreB: previous.pointsLoss,
+            scoreA: match.stage === "knockout" ? 1 : previous.pointsWin,
+            scoreB: match.stage === "knockout" ? 0 : previous.pointsLoss,
             result: "A",
             status: "done"
           };
@@ -495,8 +546,8 @@ function CheckersTournament({ onBack }) {
         if (type === "B") {
           return {
             ...match,
-            scoreA: previous.pointsLoss,
-            scoreB: previous.pointsWin,
+            scoreA: match.stage === "knockout" ? 0 : previous.pointsLoss,
+            scoreB: match.stage === "knockout" ? 1 : previous.pointsWin,
             result: "B",
             status: "done"
           };
@@ -703,14 +754,15 @@ function CheckersTournament({ onBack }) {
             className="primary"
             onClick={generateNextRound}
             disabled={
-              state.players.length < 2 ||
-              state.currentRound >= state.totalRounds ||
+              !canDrawRound ||
               (roundMatches.length > 0 && !doneRound)
             }
           >
             <Shuffle size={18} />
-            {state.currentRound >= state.totalRounds && state.totalRounds > 0
+            {tournamentFinished
               ? "Torneio finalizado"
+              : knockout
+              ? state.currentRound === 0 ? "Iniciar eliminatória" : "Gerar próxima eliminatória"
               : state.currentRound === 0
               ? "Sortear Rodada 1"
               : state.currentRound + 1 === state.totalRounds
@@ -799,6 +851,15 @@ function CheckersTournament({ onBack }) {
               placeholder="Ex: Escola Municipal..."
             />
 
+            <label htmlFor="checkers-format">Formato</label>
+            <select id="checkers-format" value={state.tournamentMode} disabled={state.currentRound > 0}
+              onChange={(event) => updateState({ ...state, tournamentMode: event.target.value })}>
+              <option value="points">Pontos corridos</option>
+              <option value="knockout">Eliminatória</option>
+            </select>
+            <p className="hint">{knockout ? "Quem perde sai. Não há empate." : "Todos seguem no torneio e somam pontos a cada rodada."} {state.currentRound > 0 && "O formato fica protegido após o sorteio."}</p>
+
+            {!knockout && <>
             <label>Rodadas</label>
             <input
               type="number"
@@ -858,6 +919,7 @@ function CheckersTournament({ onBack }) {
                 />
               </div>
             </div>
+            </>}
           </section>
 
           <section className="panel">
@@ -975,31 +1037,34 @@ function CheckersTournament({ onBack }) {
           <div className="section-head">
             <div>
               <h2>
-                Rodada {state.currentRound || "-"} de {state.totalRounds || "-"}
-                {state.currentRound === state.totalRounds &&
+                {knockout ? `Eliminatória ${state.currentRound || "-"}` : `Rodada ${state.currentRound || "-"} de ${state.totalRounds || "-"}`}
+                {!knockout && state.currentRound === state.totalRounds &&
                   state.totalRounds > 0 && (
                     <span className="last-round-badge">Última rodada</span>
                   )}
               </h2>
 
-              <p className="hint">Clique no vencedor ou marque empate.</p>
+              <p className="hint">{knockout ? "Selecione o vencedor de cada mesa." : "Clique no vencedor ou marque empate."}</p>
             </div>
 
-            {doneRound && state.currentRound < state.totalRounds && (
+            {doneRound && canDrawRound && (
               <button className="primary" onClick={generateNextRound}>
-                {state.currentRound + 1 === state.totalRounds
+                {knockout ? "Gerar próxima eliminatória" : state.currentRound + 1 === state.totalRounds
                   ? "Gerar última rodada"
                   : `Gerar rodada ${state.currentRound + 1}`}
               </button>
             )}
 
-            {doneRound && state.currentRound === state.totalRounds && (
+            {tournamentFinished && (
               <div className="finished-badge">🏆 Torneio finalizado</div>
             )}
           </div>
 
+          {(roundMatches.length > 0 || hasAttendance) && (
+            <RoundAttendance key={state.currentRound} state={state} onApply={applyAttendance} />
+          )}
           {roundMatches.length === 0 ? (
-            <div className="empty">Nenhuma rodada sorteada ainda.</div>
+            <div className="empty">{hasAttendance ? "Sem mesas nesta rodada. Atualize a chamada para incluir quem chegou." : "Nenhuma rodada sorteada ainda."}</div>
           ) : (
             <div className="matches">
               {roundMatches.map((match) => (
@@ -1018,6 +1083,12 @@ function CheckersTournament({ onBack }) {
                     </small>
                   </div>
 
+                  {!match.isBye && match.status === "pending" && (
+                    <button type="button" className="ghost table-lock" aria-pressed={!!match.tableLocked}
+                      onClick={() => updateState((previous) => toggleTableLock(previous, match.id))}>
+                      {match.tableLocked ? "Desfixar mesa" : "Fixar mesa"}
+                    </button>
+                  )}
                   {match.isBye ? (
                     <div className="bye">
                       <strong>
@@ -1025,7 +1096,7 @@ function CheckersTournament({ onBack }) {
                       </strong>{" "}
                       {match.isTieBreak
                         ? "aguarda próxima partida"
-                        : "recebeu BYE"}
+                        : match.stage === "knockout" ? "avançou automaticamente" : "recebeu BYE"}
                     </div>
                   ) : (
                     <>
@@ -1059,7 +1130,7 @@ function CheckersTournament({ onBack }) {
                           />
                         </button>
 
-                        {state.allowDraw && !match.isTieBreak && (
+                        {state.allowDraw && !match.isTieBreak && match.stage !== "knockout" && (
                           <button
                             onClick={() => setResult(match.id, "draw")}
                             disabled={match.status === "done"}
@@ -1109,7 +1180,7 @@ function CheckersTournament({ onBack }) {
               >
                 <span>{index + 1}º</span>
                 <strong>{player.name}</strong>
-                <em>{player.points} pts</em>
+                <em>{knockout ? `${player.wins} vitória(s)` : `${player.points} pts`}</em>
               </div>
             ))}
           </div>
@@ -1146,12 +1217,16 @@ function CheckersTournament({ onBack }) {
               <div key={player.id} className="rank-row">
                 <strong>{index + 1}º</strong>
                 <span>{player.name}</span>
-                <span>{player.points} pts</span>
+                <span>{knockout ? player.eliminated ? "Eliminado" : tournamentFinished ? "Campeão" : "Na disputa" : `${player.points} pts`}</span>
                 <small>
-                  {player.wins}V • {player.draws}E • {player.losses}D
-                  <br />
-                  FA {getOpponentStrength(player, state.players)} • Desempate{" "}
-                  {player.tieBreakWins || 0}
+                  {knockout ? `${player.wins}V • ${player.losses}D` : (
+                    <>
+                      {player.wins}V • {player.draws}E • {player.losses}D
+                      <br />
+                      FA {getOpponentStrength(player, state.players)} • Desempate{" "}
+                      {player.tieBreakWins || 0}
+                    </>
+                  )}
                 </small>
               </div>
             ))}
